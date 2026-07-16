@@ -1,50 +1,81 @@
 <?php
 
+use App\Models\Company;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
-/*
-|--------------------------------------------------------------------------
-| Test Case
-|--------------------------------------------------------------------------
-|
-| The closure you provide to your test functions is always bound to a specific PHPUnit test
-| case class. By default, that class is "PHPUnit\Framework\TestCase". Of course, you may
-| need to change it using the "pest()" function to bind different classes or traits.
-|
-*/
-
 pest()->extend(TestCase::class)
- // ->use(RefreshDatabase::class)
+    ->use(RefreshDatabase::class)
     ->in('Feature');
-
-/*
-|--------------------------------------------------------------------------
-| Expectations
-|--------------------------------------------------------------------------
-|
-| When you're writing tests, you often need to check that values meet certain conditions. The
-| "expect()" function gives you access to a set of "expectations" methods that you can use
-| to assert different things. Of course, you may extend the Expectation API at any time.
-|
-*/
 
 expect()->extend('toBeOne', function () {
     return $this->toBe(1);
 });
 
-/*
-|--------------------------------------------------------------------------
-| Functions
-|--------------------------------------------------------------------------
-|
-| While Pest is very powerful out-of-the-box, you may have some testing code specific to your
-| project that you don't want to repeat in every file. Here you can also expose helpers as
-| global functions to help you to reduce the number of lines of code in your test files.
-|
-*/
-
-function something()
+/**
+ * @param  list<string>  $names
+ */
+function seedPermissions(array $names = ['dashboard.view', 'users.view', 'users.manage']): void
 {
-    // ..
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    foreach ($names as $name) {
+        Permission::findOrCreate($name, 'api');
+    }
+
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+}
+
+/**
+ * @param  list<string>  $permissions
+ */
+function makeCompanyRole(Company $company, string $roleName, array $permissions = []): Role
+{
+    app(PermissionRegistrar::class)->setPermissionsTeamId($company->id);
+
+    $role = Role::create([
+        'name' => $roleName,
+        'guard_name' => 'api',
+        'company_id' => $company->id,
+    ]);
+
+    if ($permissions !== []) {
+        $role->givePermissionTo($permissions);
+    }
+
+    return $role;
+}
+
+/**
+ * @param  list<string>  $permissions
+ */
+function makeCompany(string $roleName = 'admin', array $permissions = ['dashboard.view']): Company
+{
+    seedPermissions($permissions);
+
+    $company = Company::factory()->create();
+    makeCompanyRole($company, $roleName, $permissions);
+
+    return $company;
+}
+
+/**
+ * @param  list<string>  $permissions
+ * @return array{user: User, company: Company}
+ */
+function makeUserInCompany(string $roleName = 'admin', array $permissions = ['dashboard.view']): array
+{
+    $company = makeCompany($roleName, $permissions);
+
+    $user = User::factory()->create();
+    $user->companies()->attach($company->id);
+
+    app(PermissionRegistrar::class)->setPermissionsTeamId($company->id);
+    $user->assignRole($roleName);
+
+    return ['user' => $user, 'company' => $company];
 }

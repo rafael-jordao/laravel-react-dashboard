@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,7 +16,11 @@ class SetCompanyContext
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $companyId = JWTAuth::parseToken()->getPayload()->get('company_id');
+        try {
+            $companyId = JWTAuth::parseToken()->getPayload()->get('company_id');
+        } catch (JWTException) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
 
         if ($companyId !== null) {
             app(PermissionRegistrar::class)->setPermissionsTeamId((int) $companyId);
