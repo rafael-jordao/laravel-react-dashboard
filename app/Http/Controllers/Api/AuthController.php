@@ -9,6 +9,7 @@ use App\Http\Resources\UserResource;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 use Spatie\Permission\PermissionRegistrar;
@@ -41,8 +42,6 @@ class AuthController extends Controller
 
             return response()->json(['message' => 'User does not belong to selected company'], 403);
         }
-
-        Auth::guard('api')->invalidate();
 
         return $this->issueTokenResponse($user, (int) $companyId);
     }
@@ -77,9 +76,15 @@ class AuthController extends Controller
         ]);
     }
 
-    public function logout(): JsonResponse
+    public function logout(Request $request): JsonResponse
     {
-        Auth::guard('api')->logout();
+        if ($token = $request->bearerToken()) {
+            try {
+                JWTAuth::setToken($token)->invalidate();
+            } catch (\Exception) {
+                // token was already invalid or malformed — treat as successful logout
+            }
+        }
 
         return response()->json(['message' => 'Successfully logged out']);
     }
@@ -92,8 +97,6 @@ class AuthController extends Controller
         if (! $user->belongsToCompany($companyId)) {
             return response()->json(['message' => 'User does not belong to this company'], 403);
         }
-
-        Auth::guard('api')->invalidate();
 
         return $this->issueTokenResponse($user, $companyId);
     }
